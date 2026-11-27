@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+# Builds a single shared libffmpeg.so per Android ABI from FFmpeg's static libraries.
+#
+# The CoralMedia package historically shipped one libffmpeg.so per ABI, so the script links the
+# static archives into one .so instead of installing several libav*.so files.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "${SCRIPT_DIR}/common.sh"
+
+NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+[[ -n "${NDK}" && -d "${NDK}" ]] || die "set ANDROID_NDK_HOME to an installed NDK"
+for tool in clang make nasm; do
+  command -v "${tool}" >/dev/null 2>&1 || true
+done
+
+API_LEVEL="${API_LEVEL:-21}"
+HOST_TAG="${NDK_HOST_TAG:-linux-x86_64}"
+TOOLCHAIN="${NDK}/toolchains/llvm/prebuilt/${HOST_TAG}"
+
+ensure_source
+
+build_abi() {
+  local abi="$1"
+  local arch="$2"
+  local cpu="$3"
+  local target="$4"
+
+  local work="${BUILD_DIR}/android/${abi}"
+  local prefix="${work}/prefix"
+  local build="${work}/build"
+  local cc="${TOOLCHAIN}/bin/${target}${API_LEVEL}-clang"
+  local cxx="${TOOLCHAIN}/bin/${target}${API_LEVEL}-clang++"
+
+  rm -rf "${work}"
+  mkdir -p "${prefix}" "${build}"
+
+  mapfile -t FLAGS < <(ffmpeg_configure_flags)
+  FLAGS+=(
+    --prefix="${prefix}"
+    --target-os=android
+    --arch="${arch}"
+    --cpu="${cpu}"
+    --enable-cross-compile
+    --enable-pic
+    --enable-static
+    --disable-shared
+    --disable-zlib
+    --disable-bzlib
+    --disable-lzma
+    --disable-iconv
+    --cc="${cc}"
+    --cxx="${cxx}"
+    --ar="${TOOLCHAIN}/bin/llvm-ar"
+    --ranlib="${TOOLCHAIN}/bin/llvm-ranlib"
+    --strip="${TOOLCHAIN}/bin/llvm-strip"
+    --nm="${TOOLCHAIN}/bin/llvm-nm"
+    --sysroot="${TOOLCHAIN}/sysroot"
+  )
+
+  log "configuring FFmpeg ${FFMPEG_VERSION} for Android ${abi}"
+  (
+    cd "${build}"
+    "${SRC_DIR}/configure" "${FLAGS[@]}" | tee configure.log
+    make -j"$(nproc)"
+    make install
+  )
+
+  # One shared library per ABI, as the player's package expects.
+  "${cc}" -shared -o "${prefix}/libffmpeg.so" \
+    -Wl,-soname,libffmpeg.so \
+    -Wl,--whole-archive \
+    "${prefix}/lib/libavformat.a" \
+    "${prefix}/lib/libavcodec.a" \
+    "${prefix}/lib/libswresample.a" \
+    "${prefix}/lib/libswscale.a" \
+    "${prefix}/lib/libavutil.a" \
+    -Wl,--no-whole-archive \
+    -lm -llog -landroid -latomic
+
+  local package="${DIST_DIR}/ffmpeg-${FFMPEG_VERSION}-android"
+  mkdir -p "${package}/android/${abi}"
+  cp "${prefix}/libffmpeg.so" "${package}/android/${abi}/"
+  cp -R "${prefix}/include" "${package}/android/${abi}/include"
+  write_flags "${package}/configure-${abi}-flags.txt" "${FLAGS[@]}"
+}
+
+# arm64-v8a
+build_abi "arm64-v8a" "aarch64" "armv8-a" "aarch64-linux-android"
+
+# armeabi-v7a
+build_abi "armeabi-v7a" "arm" "armv7-a" "armv7a-linux-androideabi"
+
+PACKAGE="${DIST_DIR}/ffmpeg-${FFMPEG_VERSION}-android"
+mkdir -p "${PACKAGE}/cmake" "${PACKAGE}/LICENSES"
+cp "${ROOT_DIR}/cmake/FFmpegConfig.cmake" "${PACKAGE}/cmake/"
+copy_licenses "${PACKAGE}/LICENSES"
+write_build_info "${PACKAGE}/BUILD_INFO.txt" \
+  "android (arm64-v8a, armeabi-v7a, shared libffmpeg.so)" \
+  "Android NDK ${NDK} (clang $(basename "${TOOLCHAIN}"))" \
+  "${PACKAGE}/configure-arm64-v8a-flags.txt"
+
+(
+  cd "${DIST_DIR}"
+  tar -czf "ffmpeg-${FFMPEG_VERSION}-android.tar.gz" "ffmpeg-${FFMPEG_VERSION}-android"
+  sha256sum "ffmpeg-${FFMPEG_VERSION}-android/android/"*"/libffmpeg.so" > "ffmpeg-${FFMPEG_VERSION}-android.sha256"
+)
+
+log "package: ${PACKAGE}"

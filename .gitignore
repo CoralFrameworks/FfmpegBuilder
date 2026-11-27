@@ -1,0 +1,14 @@
+# FFmpeg sources and build trees
+/.build/
+/ffmpeg-*.tar.xz
+/ffmpeg-*.tar.gz
+
+# Local packages
+/dist/
+/out/
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.swp
