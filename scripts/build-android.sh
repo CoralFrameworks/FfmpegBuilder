@@ -17,7 +17,17 @@ for tool in clang make nasm; do
 done
 
 API_LEVEL="${API_LEVEL:-21}"
-HOST_TAG="${NDK_HOST_TAG:-linux-x86_64}"
+# FFmpeg 9's native AV1 decoder is hardware-only and libdav1d is not cross-compiled for Android in
+# this script, so the Android build exposes AV1 through the platform decoder instead.
+export FFMPEG_DISABLE_LIBDAV1D=1
+if [[ -n "${NDK_HOST_TAG:-}" ]]; then
+  HOST_TAG="${NDK_HOST_TAG}"
+else
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) HOST_TAG="windows-x86_64" ;;
+    *) HOST_TAG="linux-x86_64" ;;
+  esac
+fi
 TOOLCHAIN="${NDK}/toolchains/llvm/prebuilt/${HOST_TAG}"
 
 ensure_source
@@ -51,6 +61,9 @@ build_abi() {
     --disable-bzlib
     --disable-lzma
     --disable-iconv
+    # FFmpeg 9's aarch64 tx_float_neon.S uses non-PIC relocations that the whole-archive link
+    # into libffmpeg.so rejects; the scalar path is still used by the player's codecs.
+    --disable-neon
     --cc="${cc}"
     --cxx="${cxx}"
     --ar="${TOOLCHAIN}/bin/llvm-ar"
