@@ -58,9 +58,13 @@ for runtime in libwinpthread-1.dll libgcc_s_seh-1.dll; do
     cp "/mingw64/bin/${runtime}" "${PACKAGE}/windows/x64/"
   fi
 done
+cp /mingw64/bin/libdav1d-*.dll "${PACKAGE}/windows/x64/" 2>/dev/null || true
 cp -R "${PREFIX}/include" "${PACKAGE}/windows/x64/include"
 cp "${ROOT_DIR}/cmake/FFmpegConfig.cmake" "${PACKAGE}/cmake/"
 copy_licenses "${PACKAGE}/LICENSES"
+if [[ -f /mingw64/share/licenses/dav1d/COPYING ]]; then
+  cp /mingw64/share/licenses/dav1d/COPYING "${PACKAGE}/LICENSES/dav1d-COPYING"
+fi
 write_flags "${PACKAGE}/configure-flags.txt" "${FLAGS[@]}"
 write_build_info "${PACKAGE}/BUILD_INFO.txt" \
   "windows-x64 (MSYS2/MinGW-w64, shared)" \

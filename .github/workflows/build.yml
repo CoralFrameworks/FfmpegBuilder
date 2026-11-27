@@ -28,6 +28,7 @@ jobs:
             mingw-w64-x86_64-gcc
             mingw-w64-x86_64-make
             mingw-w64-x86_64-nasm
+            mingw-w64-x86_64-dav1d
             mingw-w64-x86_64-pkgconf
             make
             diffutils
@@ -56,7 +57,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential nasm yasm pkg-config
+          sudo apt-get install -y build-essential nasm yasm pkg-config libdav1d-dev
 
       - name: Build FFmpeg
         run: ./scripts/build-linux.sh
