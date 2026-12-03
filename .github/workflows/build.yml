@@ -44,6 +44,7 @@ jobs:
         with:
           name: ffmpeg-windows-x64
           path: |
+            dist/ffmpeg-*-windows-x64.zip
             dist/ffmpeg-*-windows-x64/**
             dist/*.sha256
           if-no-files-found: error
@@ -67,6 +68,7 @@ jobs:
         with:
           name: ffmpeg-linux-x86_64
           path: |
+            dist/ffmpeg-*-linux-x86_64.tar.gz
             dist/ffmpeg-*-linux-x86_64/**
             dist/*.sha256
           if-no-files-found: error
@@ -119,6 +121,7 @@ jobs:
         with:
           name: ffmpeg-android
           path: |
+            dist/ffmpeg-*-android.tar.gz
             dist/ffmpeg-*-android/**
             dist/*.sha256
           if-no-files-found: error
