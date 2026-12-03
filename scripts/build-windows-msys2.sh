@@ -90,10 +90,13 @@ EOF
 
 (
   cd "${DIST_DIR}"
+  # The checksum names the archive, so a download can be verified with `sha256sum -c`.
   if command -v zip >/dev/null 2>&1; then
     zip -qr "ffmpeg-${FFMPEG_VERSION}-windows-x64.zip" "ffmpeg-${FFMPEG_VERSION}-windows-x64"
+    sha256sum "ffmpeg-${FFMPEG_VERSION}-windows-x64.zip" > "ffmpeg-${FFMPEG_VERSION}-windows-x64.zip.sha256"
+  else
+    sha256sum "ffmpeg-${FFMPEG_VERSION}-windows-x64/windows/x64/"*.dll > "ffmpeg-${FFMPEG_VERSION}-windows-x64.sha256"
   fi
-  sha256sum "ffmpeg-${FFMPEG_VERSION}-windows-x64/windows/x64/"*.dll > "ffmpeg-${FFMPEG_VERSION}-windows-x64.sha256"
 )
 
 log "package: ${PACKAGE}"

@@ -132,8 +132,9 @@ write_build_info "${PACKAGE}/BUILD_INFO.txt" \
 
 (
   cd "${DIST_DIR}"
+  # The checksum names the archive, so a download can be verified with `sha256sum -c`.
   tar -czf "ffmpeg-${FFMPEG_VERSION}-android.tar.gz" "ffmpeg-${FFMPEG_VERSION}-android"
-  sha256sum "ffmpeg-${FFMPEG_VERSION}-android/android/"*"/libffmpeg.so" > "ffmpeg-${FFMPEG_VERSION}-android.sha256"
+  sha256sum "ffmpeg-${FFMPEG_VERSION}-android.tar.gz" > "ffmpeg-${FFMPEG_VERSION}-android.tar.gz.sha256"
 )
 
 log "package: ${PACKAGE}"

@@ -76,10 +76,14 @@ EOF
 
 (
   cd "${DIST_DIR}"
+  # The checksum names the archive, so `sha256sum -c` (and CoralMedia's fetch script) can verify the
+  # download rather than individual files inside it.
   if command -v tar >/dev/null 2>&1; then
     tar -czf "ffmpeg-${FFMPEG_VERSION}-linux-x86_64.tar.gz" "ffmpeg-${FFMPEG_VERSION}-linux-x86_64"
+    sha256sum "ffmpeg-${FFMPEG_VERSION}-linux-x86_64.tar.gz" > "ffmpeg-${FFMPEG_VERSION}-linux-x86_64.tar.gz.sha256"
+  else
+    sha256sum "ffmpeg-${FFMPEG_VERSION}-linux-x86_64/linux/x86_64/"lib*.so* > "ffmpeg-${FFMPEG_VERSION}-linux-x86_64.sha256"
   fi
-  sha256sum "ffmpeg-${FFMPEG_VERSION}-linux-x86_64/linux/x86_64/"lib*.so* > "ffmpeg-${FFMPEG_VERSION}-linux-x86_64.sha256"
 )
 
 log "package: ${PACKAGE}"
