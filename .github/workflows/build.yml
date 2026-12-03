@@ -81,12 +81,38 @@ jobs:
         id: ndk
         with:
           ndk-version: r27c
-          local-cache: true
+
+      # The first FFmpeg check compiles and links a trivial program, and when it fails the linker's
+      # own message is swallowed. Print the toolchain state first: a restored NDK that lost symlinks
+      # under sysroot/ shows up here as missing libc.so/libdl.so.
+      - name: Check the NDK
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          echo "NDK: ${ANDROID_NDK_HOME}"
+          cat "${ANDROID_NDK_HOME}/source.properties"
+          sysroot="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+          ls -l "${sysroot}/usr/lib/aarch64-linux-android/21/libc.so" \
+                "${sysroot}/usr/lib/aarch64-linux-android/21/libdl.so" || true
+          "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android21-clang" \
+            -o /tmp/probe -x c - <<<'int main(void){ return 0; }'
 
       - name: Build FFmpeg
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: ./scripts/build-android.sh
+
+      - name: Diagnose a failed build
+        if: failure()
+        run: |
+          for log in .build/android/*/build/ffbuild/config.log; do
+            echo "=== ${log}"
+            tail -60 "${log}" || true
+          done
+          for probe in .build/android/*/build/toolchain-probe.log; do
+            echo "=== ${probe}"
+            cat "${probe}" || true
+          done
 
       - name: Upload Android package
         uses: actions/upload-artifact@v4

@@ -12,9 +12,8 @@ source "${SCRIPT_DIR}/common.sh"
 
 NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
 [[ -n "${NDK}" && -d "${NDK}" ]] || die "set ANDROID_NDK_HOME to an installed NDK"
-for tool in clang make nasm; do
-  command -v "${tool}" >/dev/null 2>&1 || true
-done
+[[ -d "${NDK}/toolchains/llvm/prebuilt" ]] ||
+  die "${NDK} does not look like an NDK (no toolchains/llvm/prebuilt)"
 
 API_LEVEL="${API_LEVEL:-21}"
 # FFmpeg 9's native AV1 decoder is hardware-only and libdav1d is not cross-compiled for Android in
@@ -70,13 +69,29 @@ build_abi() {
     --ranlib="${TOOLCHAIN}/bin/llvm-ranlib"
     --strip="${TOOLCHAIN}/bin/llvm-strip"
     --nm="${TOOLCHAIN}/bin/llvm-nm"
-    --sysroot="${TOOLCHAIN}/sysroot"
+    # No --sysroot: the NDK's versioned clang wrapper already points at the sysroot of the API level
+    # its name carries, and an explicit path only makes configure fail when a toolchain tree does not
+    # match the layout assumed here.
   )
+
+  # FFmpeg's first check compiles and links `int main(void){ return 0; }`, and when that fails it only
+  # says "the compiler is unable to create an executable file" -- printing nothing about why. Running
+  # the same check here first turns a broken or incomplete toolchain into an actionable error.
+  log "checking the ${abi} toolchain"
+  printf 'int main(void){ return 0; }\n' > "${build}/toolchain-probe.c"
+  if ! "${cc}" -o "${build}/toolchain-probe" "${build}/toolchain-probe.c" 2> "${build}/toolchain-probe.log"; then
+    cat "${build}/toolchain-probe.log" >&2
+    ls -l "${cc}" >&2 || true
+    die "the ${abi} compiler cannot link a trivial program (see the error above)"
+  fi
 
   log "configuring FFmpeg ${FFMPEG_VERSION} for Android ${abi}"
   (
     cd "${build}"
-    "${SRC_DIR}/configure" "${FLAGS[@]}" | tee configure.log
+    if ! "${SRC_DIR}/configure" "${FLAGS[@]}" | tee configure.log; then
+      tail -40 "${build}/ffbuild/config.log" >&2 || true
+      die "configure failed for Android ${abi}"
+    fi
     make -j"$(nproc)"
     make install
   )
