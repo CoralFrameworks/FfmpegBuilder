@@ -17,6 +17,7 @@ for tool in gcc make nasm; do
 done
 
 ensure_source
+ensure_nvcodec_headers
 
 WORK_DIR="${BUILD_DIR}/linux-x86_64"
 PREFIX="${WORK_DIR}/prefix"
@@ -31,6 +32,10 @@ FLAGS+=(
   --target-os=linux
   --enable-pic
 )
+if [[ -n "${FFNVCODEC_DIR:-}" ]]; then
+  # The ffnvcodec headers are not installed system-wide; point the compiler at the checkout.
+  FLAGS+=(--extra-cflags="-I${FFNVCODEC_DIR}/include")
+fi
 
 log "configuring FFmpeg ${FFMPEG_VERSION} for Linux x86_64"
 cd "${BUILD_PATH}"

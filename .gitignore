@@ -12,3 +12,7 @@
 .vscode/
 .idea/
 *.swp
+
+# Linux verification build trees (BUILD_DIR=…/.build-linux, DIST_DIR=…/dist-linux)
+/.build-linux/
+/dist-linux/

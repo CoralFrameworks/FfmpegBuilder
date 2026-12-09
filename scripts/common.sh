@@ -46,10 +46,24 @@ ensure_source() {
 ffmpeg_configure_flags() {
   local decoders="aac,ac3,alac,av1,dca,eac3,flac,h263,h264,hevc,mp2,mp3,mpeg2video,mpeg4,opus,pcm_alaw,pcm_f32le,pcm_mulaw,pcm_s16le,pcm_s24le,pcm_s32le,prores,theora,truehd,vorbis,vp8,vp9,wmav2"
   local dav1d=()
+  # The Linux player asks FFmpeg for a hardware decoder at run time (see
+  # CoralMedia's SimpleVideoDecoder), so the libraries have to be built with the accelerators the
+  # host can provide. VAAPI needs libva headers; NVDEC needs the ffnvcodec headers and clang. Both
+  # are detected, and the build scripts fetch the nv-codec-headers checkout when it is missing.
+  local hwaccels=()
+  if [[ "${FFMPEG_DISABLE_VAAPI:-0}" != "1" ]] && pkg-config --exists libva 2>/dev/null; then
+    hwaccels+=(--enable-vaapi)
+  fi
+  if [[ "${FFMPEG_DISABLE_NVDEC:-0}" != "1" ]] &&
+     [[ -f "${FFNVCODEC_DIR:-}/include/ffnvcodec/nvEncodeAPI.h" ]]; then
+    hwaccels+=(--enable-ffnvcodec --enable-cuda-llvm --enable-nvdec)
+  fi
   if [[ "${FFMPEG_DISABLE_LIBDAV1D:-0}" != "1" ]]; then
     decoders+=",libdav1d"
     dav1d+=(--enable-libdav1d)
   fi
+  # The accelerators are enabled one by one in `hwaccels`; a blanket --disable-hwaccels would make
+  # the player's runtime probe fall back to software on a machine that can decode in hardware.
   printf '%s\n' \
     --disable-static \
     --enable-shared \
@@ -64,7 +78,6 @@ ffmpeg_configure_flags() {
     --disable-avdevice \
     --disable-avfilter \
     --disable-devices \
-    --disable-hwaccels \
     --disable-encoders \
     --disable-decoders \
     --disable-muxers \
@@ -78,7 +91,41 @@ ffmpeg_configure_flags() {
     --enable-demuxer=aac,avi,flac,flv,matroska,mov,mp3,mpeg,mpegts,ogg,wav \
     --enable-parser=aac,ac3,av1,dca,flac,h264,hevc,mpeg4video,mpegaudio,mpegvideo,opus,vorbis,vp8,vp9 \
     "${dav1d[@]}" \
+    "${hwaccels[@]}" \
     --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb
+}
+
+# Installs the ffnvcodec headers FFmpeg needs for the NVDEC/CUDA hwaccels. They are header-only and
+# LGPL-compatible, and FFmpeg's configure looks them up with pkg-config (`ffnvcodec >= 12.1.14.0`),
+# so the checkout is installed into a small prefix in the build directory instead of only being
+# pointed at with -I.
+ensure_nvcodec_headers() {
+  if [[ "${FFMPEG_DISABLE_NVDEC:-0}" == "1" ]]; then
+    return
+  fi
+  if [[ -n "${FFNVCODEC_DIR:-}" && -f "${FFNVCODEC_DIR}/lib/pkgconfig/ffnvcodec.pc" ]]; then
+    return
+  fi
+  local checkout="${BUILD_DIR}/nv-codec-headers"
+  local prefix="${BUILD_DIR}/nv-codec-headers-prefix"
+  if [[ ! -f "${checkout}/include/ffnvcodec/nvEncodeAPI.h" ]]; then
+    command -v git >/dev/null 2>&1 || {
+      log "git is missing; the NVDEC hwaccel stays disabled"
+      return
+    }
+    log "fetching the nv-codec-headers checkout"
+    rm -rf "${checkout}"
+    git clone --depth 1 https://github.com/FFmpeg/nv-codec-headers.git "${checkout}" ||
+      { log "could not clone nv-codec-headers; the NVDEC hwaccel stays disabled"; return; }
+  fi
+  if [[ ! -f "${prefix}/lib/pkgconfig/ffnvcodec.pc" ]]; then
+    rm -rf "${prefix}"
+    log "installing the ffnvcodec headers into ${prefix}"
+    make -C "${checkout}" install PREFIX="${prefix}" >/dev/null ||
+      { log "could not install nv-codec-headers; the NVDEC hwaccel stays disabled"; return; }
+  fi
+  export FFNVCODEC_DIR="${prefix}"
+  export PKG_CONFIG_PATH="${prefix}/lib/pkgconfig${PKG_CONFIG_PATH:+:${PKG_CONFIG_PATH}}"
 }
 
 copy_licenses() {

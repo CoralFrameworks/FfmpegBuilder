@@ -85,6 +85,27 @@ The package includes `COPYING.LGPLv2.1`, `COPYING.LGPLv3` and `LICENSE.md` from 
 When redistributing, keep those files and make the corresponding source (the version and URL are in
 `BUILD_INFO.txt`) available as the LGPL requires.
 
+## Hardware decoding
+
+`scripts/common.sh` enables the accelerators the player asks FFmpeg for at run time:
+
+- `--enable-vaapi` when `libva` is found with pkg-config (Intel/AMD on Linux). `libavcodec` then
+  links `libva`, so a Linux package depends on `libva2` at run time.
+- `--enable-ffnvcodec --enable-cuda-llvm --enable-nvdec` when the ffnvcodec headers are available;
+  `scripts/build-linux.sh` installs them into the build directory from
+  <https://github.com/FFmpeg/nv-codec-headers> (cached, header-only, LGPL-compatible). NVDEC loads
+  `libcuda` with `dlopen`, so no CUDA installation is needed at build or run time of the player.
+
+Set `FFMPEG_DISABLE_VAAPI=1` or `FFMPEG_DISABLE_NVDEC=1` to build without them.
+
+## glibc baseline
+
+The Linux package must be built on the oldest distribution that is still supported: a newer build
+machine links newer glibc symbols and the package then fails to load elsewhere (the `v9.1.1` asset
+needed `GLIBC_2.43`, which Debian 13 and Ubuntu 24.04 do not provide). The CI job is pinned to
+`ubuntu-24.04` (glibc 2.39) for that reason, and `BUILD_INFO.txt` records the toolchain and the
+highest symbol version of a local build.
+
 ## Options
 
 | Variable | Default | Meaning |
