@@ -44,7 +44,7 @@ ensure_source() {
 # The decoders, demuxers, parsers and bitstream filters the Coral player uses. FFmpeg's native
 # decoders cover every format the WMF backend does not; the external GPL libraries are not needed.
 ffmpeg_configure_flags() {
-  local decoders="aac,ac3,alac,av1,dca,eac3,flac,h263,h264,hevc,mp2,mp3,mpeg2video,mpeg4,opus,pcm_alaw,pcm_f32le,pcm_mulaw,pcm_s16le,pcm_s24le,pcm_s32le,theora,truehd,vorbis,vp8,vp9,wmav2"
+  local decoders="aac,ac3,alac,av1,dca,eac3,flac,h263,h264,hevc,mp2,mp3,mpeg2video,mpeg4,opus,pcm_alaw,pcm_f32le,pcm_mulaw,pcm_s16le,pcm_s24le,pcm_s32le,prores,theora,truehd,vorbis,vp8,vp9,wmav2"
   local dav1d=()
   if [[ "${FFMPEG_DISABLE_LIBDAV1D:-0}" != "1" ]]; then
     decoders+=",libdav1d"
@@ -75,7 +75,7 @@ ffmpeg_configure_flags() {
     --disable-filters \
     --enable-protocol=file \
     --enable-decoder="${decoders}" \
-    --enable-demuxer=aac,avi,flac,flv,matroska,mov,mp3,mpegts,ogg,wav \
+    --enable-demuxer=aac,avi,flac,flv,matroska,mov,mp3,mpeg,mpegts,ogg,wav \
     --enable-parser=aac,ac3,av1,dca,flac,h264,hevc,mpeg4video,mpegaudio,mpegvideo,opus,vorbis,vp8,vp9 \
     "${dav1d[@]}" \
     --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb
