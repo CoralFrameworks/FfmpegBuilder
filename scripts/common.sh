@@ -43,6 +43,9 @@ ensure_source() {
 
 # The decoders, demuxers, parsers and bitstream filters the Coral player uses. FFmpeg's native
 # decoders cover every format the WMF backend does not; the external GPL libraries are not needed.
+# macOS /bin/bash is 3.2, where expanding an empty array under `set -u` aborts the function. The
+# `${name[@]+...}` form used below is compatible with bash 3.2 and later and expands exactly the same
+# non-empty arrays on Linux/Windows (bash 4+), so the platform flags are unchanged there.
 ffmpeg_configure_flags() {
   local decoders="aac,ac3,alac,av1,dca,eac3,flac,h263,h264,hevc,mp2,mp3,mpeg2video,mpeg4,opus,pcm_alaw,pcm_f32le,pcm_mulaw,pcm_s16le,pcm_s24le,pcm_s32le,prores,theora,truehd,vorbis,vp8,vp9,wmav2"
   local dav1d=()
@@ -90,8 +93,8 @@ ffmpeg_configure_flags() {
     --enable-decoder="${decoders}" \
     --enable-demuxer=aac,avi,flac,flv,matroska,mov,mp3,mpeg,mpegts,ogg,wav \
     --enable-parser=aac,ac3,av1,dca,flac,h264,hevc,mpeg4video,mpegaudio,mpegvideo,opus,vorbis,vp8,vp9 \
-    "${dav1d[@]}" \
-    "${hwaccels[@]}" \
+    ${dav1d[@]+"${dav1d[@]}"} \
+    ${hwaccels[@]+"${hwaccels[@]}"} \
     --enable-bsf=aac_adtstoasc,h264_mp4toannexb,hevc_mp4toannexb
 }
 

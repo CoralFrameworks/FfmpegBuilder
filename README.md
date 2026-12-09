@@ -1,11 +1,12 @@
 # FFmpeg Builder
 
 Builds a **shared, LGPL FFmpeg** for the Coral player and packages it as a drop-in directory for
-Windows (MSYS2/MinGW-w64) and Linux (WSL/Ubuntu). The libraries are built with FFmpeg's own native
-decoders only; no GPL or nonfree libraries are linked.
+Windows (MSYS2/MinGW-w64), Linux (WSL/Ubuntu) and macOS (arm64/x86_64). The libraries are built with
+FFmpeg's own native decoders; AV1 links a statically built libdav1d because FFmpeg 9's native AV1
+decoder is hardware-only. No GPL or nonfree libraries are linked.
 
-The scripts are also run by GitHub Actions (`.github/workflows/build.yml`) on `windows-latest` and
-`ubuntu-latest`, and the packages are uploaded as workflow artifacts. The source tarball is not
+The scripts are also run by GitHub Actions (`.github/workflows/build.yml`) on `windows-latest`,
+`ubuntu-24.04` and `macos-14`, and the packages are uploaded as workflow artifacts. The source tarball is not
 committed: the scripts download `https://ffmpeg.org/releases/ffmpeg-<version>.tar.xz` when it is
 missing, or use `FFMPEG_TARBALL` when a local tarball is provided.
 
@@ -24,6 +25,12 @@ ffmpeg-<version>-windows-x64/
 ffmpeg-<version>-linux-x86_64/
   linux/x86_64/libav*.so*   versioned libraries and linker symlinks
   linux/x86_64/include
+  cmake/FFmpegConfig.cmake
+  LICENSES/ BUILD_INFO.txt configure-flags.txt
+
+ffmpeg-<version>-macos-<arch>/
+  apple/<arch>/libav*.dylib versioned libraries with @rpath install names
+  apple/<arch>/include
   cmake/FFmpegConfig.cmake
   LICENSES/ BUILD_INFO.txt configure-flags.txt
 ```
@@ -49,13 +56,35 @@ From PowerShell, without opening a shell:
 C:\msys64\msys2_shell.cmd -mingw64 -defterm -no-start -here -c "bash scripts/build-windows-msys2.sh"
 ```
 
+## macOS
+
+The macOS package targets `MACOSX_DEPLOYMENT_TARGET=13.3` (the player's deployment target) and uses
+`@rpath` install names, so the app bundle resolves the dylibs through
+`@executable_path/../Frameworks`. AV1 is decoded by a static libdav1d built from source with the same
+deployment target; the Homebrew bottle is not linked because it is built for the host OS and would
+raise the package's minimum macOS version.
+
+```bash
+# Xcode Command Line Tools + pkg-config are enough; meson/ninja build dav1d.
+brew install pkgconf meson ninja
+./scripts/build-macos.sh                 # native architecture (arm64 on Apple Silicon)
+ARCH=x86_64 ./scripts/build-macos.sh     # Intel package
+```
+
+The first run downloads `dav1d-1.5.5.tar.gz` unless it is already at the repository root (or
+`DAV1D_TARBALL` names another copy). The package lands in `dist/ffmpeg-<version>-macos-<arch>/`.
+
+`scripts/common.sh` uses the bash-3.2-safe `${array[@]+"${array[@]}"}` expansion for its optional
+dav1d/hwaccel flag arrays. On Linux/Windows (bash 4+) the expanded arguments are unchanged; the form
+only prevents an empty array from aborting the function under `set -u` on macOS's `/bin/bash`.
+
 ## Linux / WSL
 
 Inside WSL (WSLg is only needed for a GUI, not for the build):
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y build-essential nasm yasm pkg-config
+sudo apt-get install -y build-essential nasm yasm pkg-config libdav1d-dev
 ./scripts/build-linux.sh
 ```
 

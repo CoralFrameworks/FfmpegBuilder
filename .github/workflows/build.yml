@@ -131,10 +131,33 @@ jobs:
             dist/*.sha256
           if-no-files-found: error
 
+  macos:
+    name: macOS arm64
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        # pkgconf lets configure find libdav1d; meson/ninja build the static dav1d copy.
+        run: brew install pkgconf meson ninja
+
+      - name: Build FFmpeg
+        run: ./scripts/build-macos.sh
+
+      - name: Upload macOS package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-macos-arm64
+          path: |
+            dist/ffmpeg-*-macos-arm64.tar.gz
+            dist/ffmpeg-*-macos-arm64/**
+            dist/*.sha256
+          if-no-files-found: error
+
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, android]
+    needs: [windows, linux, macos, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
