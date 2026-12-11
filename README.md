@@ -84,8 +84,23 @@ Inside WSL (WSLg is only needed for a GUI, not for the build):
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y build-essential nasm yasm pkg-config libdav1d-dev
+sudo apt-get install -y build-essential nasm yasm pkg-config libdav1d-dev \
+  libva-dev libvpl-dev
 ./scripts/build-linux.sh
+```
+
+`libva-dev` enables VAAPI (decode and encode on Intel/AMD) and `libvpl-dev` enables the QSV
+encoders (Intel oneVPL); either one is optional and detected at configure time. The NVIDIA
+ffnvcodec headers are fetched by the script, so NVENC/NVDEC need no distribution package. The local
+sysroot build used for verification exports `CPATH`/`LDFLAGS` instead of installing the
+development packages; the script detects VAAPI through the compiler in that case.
+
+When building against the CoralPlayer sysroot, source `local/linux-env.sh` first and append the
+host's pkg-config directories so the system `vpl.pc` is visible next to the sysroot ones:
+
+```bash
+source ../CoralPlayer/local/linux-env.sh
+export PKG_CONFIG_PATH="/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig:${PKG_CONFIG_PATH}"
 ```
 
 Artifacts land in `dist/`.
@@ -114,18 +129,35 @@ The package includes `COPYING.LGPLv2.1`, `COPYING.LGPLv3` and `LICENSE.md` from 
 When redistributing, keep those files and make the corresponding source (the version and URL are in
 `BUILD_INFO.txt`) available as the LGPL requires.
 
-## Hardware decoding
+## Hardware codecs
 
-`scripts/common.sh` enables the accelerators the player asks FFmpeg for at run time:
+`scripts/common.sh` detects each accelerator separately and enables its decoders **and encoders**
+only when the development files are present. This is what lets CoralMedia enumerate the platform
+codecs on Linux the same way it enumerates Media Foundation transforms on Windows: the library
+either contains `h264_nvenc`/`h264_vaapi`/`h264_qsv` or it does not.
 
-- `--enable-vaapi` when `libva` is found with pkg-config (Intel/AMD on Linux). `libavcodec` then
-  links `libva`, so a Linux package depends on `libva2` at run time.
-- `--enable-ffnvcodec --enable-cuda-llvm --enable-nvdec` when the ffnvcodec headers are available;
-  `scripts/build-linux.sh` installs them into the build directory from
-  <https://github.com/FFmpeg/nv-codec-headers> (cached, header-only, LGPL-compatible). NVDEC loads
-  `libcuda` with `dlopen`, so no CUDA installation is needed at build or run time of the player.
+- **VAAPI** (`--enable-vaapi`) when `libva` is found through pkg-config or the compiler. Intel/AMD
+  decode, plus the `h264_vaapi`, `hevc_vaapi`, `av1_vaapi`, `vp8_vaapi`, `vp9_vaapi` and
+  `mpeg2_vaapi` encoders. `libavcodec` links `libva`, so a Linux package depends on `libva2` at
+  run time.
+- **QSV** (`--enable-libvpl`) when `vpl >= 2.6` is found through pkg-config. Intel oneVPL, plus the
+  `h264_qsv`, `hevc_qsv`, `av1_qsv`, `vp9_qsv` and `mpeg2_qsv` encoders. FFmpeg's QSV configure
+  check is pkg-config-only, so this backend needs `libvpl-dev`; it links `libvpl.so.2` at run time.
+- **NVDEC/NVENC** (`--enable-ffnvcodec --enable-cuda-llvm --enable-nvdec --enable-nvenc`) when the
+  ffnvcodec headers are available; `scripts/build-linux.sh` installs them into the build directory
+  from <https://github.com/FFmpeg/nv-codec-headers> (cached, header-only, LGPL-compatible). NVDEC
+  and NVENC load `libcuda`/`libnvidia-encode` at run time, so no CUDA installation is needed at
+  build time of the player. NVENC adds the `h264_nvenc`, `hevc_nvenc` and `av1_nvenc` encoders.
 
-Set `FFMPEG_DISABLE_VAAPI=1` or `FFMPEG_DISABLE_NVDEC=1` to build without them.
+The package also enables the LGPL software encoders (`aac`, `ac3`, `alac`, `flac`, `h263`
+`mpeg2video`, `mpeg4`, `pcm`, `prores`, `vorbis`) and the muxers the FFmpeg writer uses
+(`mp4`, `mov`, `matroska`, `webm`, `mpegts`, `3gp`, `avi`, `ogg`, `flac`, `wav`, raw H.263/H.264).
+H.264 and HEVC have no LGPL software encoder in FFmpeg, so those two rely on the hardware encoders
+above (x264/x265 are GPL and stay out of this package).
+
+Set `FFMPEG_DISABLE_VAAPI=1`, `FFMPEG_DISABLE_QSV=1`, `FFMPEG_DISABLE_NVDEC=1` or
+`FFMPEG_DISABLE_NVENC=1` to build without a backend. The configure log prints the detected
+accelerators (`hardware accelerators: VAAPI NVENC`), and `configure-flags.txt` records them.
 
 ## glibc baseline
 
@@ -144,6 +176,12 @@ highest symbol version of a local build.
 | `FFMPEG_URL` | `https://ffmpeg.org/releases/...` | Download URL when the tarball is absent |
 | `BUILD_DIR` | `./.build` | Build and prefix trees |
 | `DIST_DIR` | `./dist` | Packages and checksums |
+| `FFMPEG_DISABLE_VAAPI` | `0` | Disable VAAPI decode/encode |
+| `FFMPEG_DISABLE_QSV` | `0` | Disable the Intel oneVPL QSV encoders |
+| `FFMPEG_DISABLE_NVDEC` | `0` | Disable NVIDIA decoding |
+| `FFMPEG_DISABLE_NVENC` | `0` | Disable NVIDIA encoding |
+| `FFMPEG_DISABLE_LIBDAV1D` | `0` | Disable the software AV1 decoder |
+| `NV_CODEC_HEADERS_REF` | `n12.2.72.0` | nv-codec-headers tag (NVENC API 12.2, driver 535+) |
 
 ## CI
 
